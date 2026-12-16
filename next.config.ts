@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // Read from disk when drawing, so they must ship with the server function.
   outputFileTracingIncludes: {
-    "/api/draw": ["./docs/object-style-guide.md", "./public/scene/cabin.png"],
+    "/api/draw": ["./docs/object-style-guide.md", "./docs/object-style-example.png"],
   },
   // Small versions of generated pictures, for the menu of previous ones.
   images: {
