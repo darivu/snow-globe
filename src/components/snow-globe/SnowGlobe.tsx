@@ -20,16 +20,17 @@ type CameraState = "off" | "starting" | "on" | "error";
 
 /** Shortcuts stay quiet while someone is typing or using a button. */
 function ignoresShortcuts(event: KeyboardEvent) {
-  return event.repeat || (event.target as HTMLElement).closest("button, textarea, input") !== null;
+  return event.repeat || (event.target as HTMLElement).closest("a, button, textarea, input") !== null;
 }
 
 /**
  * The snow globe on the desk under the winter window, with a cabin inside.
  * Shake it, blow on it (with the button or into the camera), listen, and have
  * something of your own drawn to stand in the cabin's place. Opened from a
- * link, it starts with the shared picture instead.
+ * link, it starts with the shared picture instead; with making, it starts by
+ * asking what to draw.
  */
-export function SnowGlobe({ shared }: { shared?: SharedDrawing }) {
+export function SnowGlobe({ shared, making = false }: { shared?: SharedDrawing; making?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const handleRef = useRef<SnowGlobeHandle | null>(null);
   const [ready, setReady] = useState(false);
@@ -38,7 +39,7 @@ export function SnowGlobe({ shared }: { shared?: SharedDrawing }) {
 
   const makeButtonRef = useRef<HTMLButtonElement>(null);
   const previousButtonRef = useRef<HTMLButtonElement>(null);
-  const [panel, setPanel] = useState<"make" | "previous" | null>(null);
+  const [panel, setPanel] = useState<"make" | "previous" | null>(making ? "make" : null);
   const [idea, setIdea] = useState("");
   const photo = usePhoto();
   /** The picture that stands in the globe; null for the cabin. */
@@ -48,7 +49,7 @@ export function SnowGlobe({ shared }: { shared?: SharedDrawing }) {
     setStanding(by);
     setPanel(null);
     // The address follows the globe, so refreshing brings the same one back.
-    window.history.replaceState(null, "", by?.shareId ? `/g/${by.shareId}` : "/");
+    window.history.replaceState(null, "", by?.shareId ? `/g/${by.shareId}` : "/make");
   }, []);
   const share = useShareLink();
   const [sharedFailed, setSharedFailed] = useState(false);
@@ -185,6 +186,27 @@ export function SnowGlobe({ shared }: { shared?: SharedDrawing }) {
         </p>
         {standing && <Caption key={standing.id} {...standing} />}
       </header>
+
+      {/* A full page load, so the shelf includes what was just made. */}
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+      <a
+        href="/"
+        className="absolute top-3 left-3 flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-[#5b7d9c] bg-[#0c2038] px-2.5 text-sm font-bold outline-none transition-colors hover:bg-[#1b3c5d] focus-visible:ring-2 focus-visible:ring-[#ffc061] sm:top-6 sm:left-6 sm:px-4"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          className="h-[18px] w-[18px] fill-none stroke-current"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M3 11h18M3 20.5h18M5 11v9.5M19 11v9.5" />
+          <circle cx="9" cy="7" r="3" />
+          <circle cx="15.5" cy="17" r="2.5" />
+        </svg>
+        <span className="max-sm:sr-only">Shelf</span>
+      </a>
 
       <CameraPreview
         videoRef={camera.videoRef}
