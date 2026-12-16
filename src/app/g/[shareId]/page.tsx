@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { SnowGlobe } from "@/components/snow-globe/SnowGlobe";
 import { findSharedDrawing } from "@/lib/drawing-store";
+import { getVisitor } from "@/lib/visitor";
 
 // What a link shows in a chat. Search engines are asked to stay away.
 const title = "A snow globe for you";
@@ -29,7 +30,7 @@ export default function SharedGlobe({ params }: PageProps<"/g/[shareId]">) {
 }
 
 async function Globe({ shareId }: { shareId: string }) {
-  const drawing = await findSharedDrawing(shareId);
+  const drawing = await findSharedDrawing(shareId, await getVisitor());
   if (!drawing) notFound();
   return <SnowGlobe shared={drawing} />;
 }

@@ -42,13 +42,14 @@ export async function saveDrawing(
   }
 }
 
-/** The globe behind a link, or null when there isn't one. Server only. */
-export async function findSharedDrawing(shareId: string) {
+/** The globe behind a link, or null when there isn't a public one. Server only. */
+export async function findSharedDrawing(shareId: string, visitor: string | null = null) {
   if (!SHARE_ID.test(shareId)) return null;
   const rows = await database()`
-    select id, share_id as "shareId", idea, model, image_url as "imageUrl"
+    select id, share_id as "shareId", idea, model, image_url as "imageUrl",
+           coalesce(visitor_id = ${visitor}::uuid, false) as mine
     from drawings
-    where share_id = ${shareId}`;
+    where share_id = ${shareId} and hidden_at is null`;
   return (rows[0] as SharedDrawing | undefined) ?? null;
 }
 
@@ -57,6 +58,7 @@ export async function listPublicDrawings() {
   const rows = await database()`
     select id, share_id as "shareId", idea, image_url as "imageUrl", media_type as "mediaType"
     from drawings
+    where hidden_at is null
     order by created_at desc
     limit ${LIST_LIMIT}`;
   return rows as PublicDrawing[];
@@ -68,8 +70,21 @@ export async function listDrawings(visitor: string) {
     select id, share_id as "shareId", idea, model, image_url as "imageUrl", media_type as "mediaType",
            created_at as "createdAt"
     from drawings
-    where visitor_id = ${visitor}
+    where visitor_id = ${visitor} and hidden_at is null
     order by created_at desc
     limit ${LIST_LIMIT}`;
   return rows as (Omit<SavedDrawing, "createdAt"> & { createdAt: Date })[];
+}
+
+/** Deletes a visitor's own globe for good, picture and all. False when it isn't theirs. Server only. */
+export async function deleteDrawing(visitor: string, shareId: string) {
+  if (!SHARE_ID.test(shareId)) return false;
+  const sql = database();
+  const [drawing] = await sql`
+    select id, image_url from drawings where share_id = ${shareId} and visitor_id = ${visitor}`;
+  if (!drawing) return false;
+  // The picture goes first: if that fails, the row is still there to try again.
+  await del(drawing.image_url);
+  await sql`delete from drawings where id = ${drawing.id}`;
+  return true;
 }

@@ -19,6 +19,8 @@ export type Drawn = {
   shareId: string | null;
   idea: string;
   model: ModelKey;
+  /** This browser made it, so it may delete it. */
+  mine: boolean;
 };
 
 /** An idea in words, or a photo with an optional note. */
@@ -81,7 +83,7 @@ export function useDrawing(place: (src: string, by: Drawn) => Promise<void>) {
         setDrawing({ status: "placing" });
         src = URL.createObjectURL(await makeCutOut(picture));
         signal.throwIfAborted();
-        await place(src, { id, shareId, idea: subject.idea, model });
+        await place(src, { id, shareId, idea: subject.idea, model, mine: true });
         if (signal.aborted) return false;
         setDrawing({ status: "done", saved: id !== null });
         return true;

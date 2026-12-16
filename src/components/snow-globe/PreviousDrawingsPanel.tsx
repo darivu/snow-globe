@@ -80,7 +80,7 @@ export function PreviousDrawingsPanel({
       if (drawing) {
         src = URL.createObjectURL(await fetchCutOut(drawing.imageUrl, signal));
         signal.throwIfAborted();
-        await onPlace(src, drawing);
+        await onPlace(src, { ...drawing, mine: true });
       } else {
         await onPlaceCabin();
       }

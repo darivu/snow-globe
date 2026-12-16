@@ -15,7 +15,10 @@ export type SavedDrawing = {
 };
 
 /** What anyone with a globe's link receives, including what its maker wrote. */
-export type SharedDrawing = Pick<SavedDrawing, "id" | "shareId" | "idea" | "model" | "imageUrl">;
+export type SharedDrawing = Pick<SavedDrawing, "id" | "shareId" | "idea" | "model" | "imageUrl"> & {
+  /** This browser made it, so it may delete it. */
+  mine: boolean;
+};
 
 /** What everyone sees on the shelf. Never says which visitor made it. */
 export type PublicDrawing = Pick<SavedDrawing, "id" | "shareId" | "idea" | "imageUrl" | "mediaType">;

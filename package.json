@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "db:migrate": "node --env-file=.env.local scripts/migrate.mjs"
+    "db:migrate": "node --env-file=.env.local scripts/migrate.mjs",
+    "globes": "node --env-file=.env.local scripts/globes.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.2.3",

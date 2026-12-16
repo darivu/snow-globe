@@ -5,6 +5,7 @@ import { IMAGE_MODEL, MODELS } from "@/lib/drawing-config";
 import type { SharedDrawing } from "@/lib/saved-drawing";
 import { startBlowDetector } from "./blow-detector";
 import { fetchCutOut } from "./cut-out";
+import { DeleteGlobe } from "./DeleteGlobe";
 import { MakeYourOwnPanel } from "./MakeYourOwnPanel";
 import { useMusic } from "./music";
 import { usePhoto } from "./photo";
@@ -316,8 +317,11 @@ export function SnowGlobe({ shared, making = false }: { shared?: SharedDrawing; 
 /** Longer ideas may not fit the two lines they get, so they can be opened. */
 const SHORT_IDEA = 70;
 
-/** What the globe's maker wrote, if anything, and who drew it. */
-function Caption({ idea, model }: Drawn) {
+const captionButton =
+  "pointer-events-auto -my-2 ml-1 rounded px-2 py-2 font-bold text-[#ffc061] outline-none focus-visible:ring-2 focus-visible:ring-[#ffc061]";
+
+/** What the globe's maker wrote, if anything, who drew it, and a way for its maker to delete it. */
+function Caption({ idea, model, shareId, mine }: Drawn) {
   const [open, setOpen] = useState(false);
   return (
     <div className="mx-auto mt-1.5 max-w-md px-6 text-shadow-[0_1px_6px_#07182e]">
@@ -333,19 +337,20 @@ function Caption({ idea, model }: Drawn) {
           “{idea}”
         </p>
       )}
-      <p className="mt-1 text-xs text-[#c0d9ea]">
+      <div className="mt-1 text-xs text-[#c0d9ea]">
         Drawn by {MODELS[model].name}
         {idea.length > SHORT_IDEA && (
           <button
             type="button"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
-            className="pointer-events-auto -my-2 ml-1 rounded px-2 py-2 font-bold text-[#ffc061] outline-none focus-visible:ring-2 focus-visible:ring-[#ffc061]"
+            className={captionButton}
           >
             {open ? "Show less" : "Show all"}
           </button>
         )}
-      </p>
+        {mine && shareId && <DeleteGlobe shareId={shareId} className={captionButton} />}
+      </div>
     </div>
   );
 }
