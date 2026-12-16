@@ -18,12 +18,14 @@ function savedOff() {
 /**
  * The soundtrack, looping quietly. Browsers only let sound start after a
  * gesture, so it begins with the first tap or key press, unless it was
- * turned off. Answers whether it is on and a toggle.
+ * turned off. Answers whether it is on, a toggle, and a way to hold it quiet
+ * for a while without changing that choice.
  */
 export function useMusic() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [on, setOn] = useState(true);
   const onRef = useRef(on);
+  const heldRef = useRef(false);
 
   useEffect(() => {
     const audio = new Audio(SOUNDTRACK);
@@ -38,7 +40,7 @@ export function useMusic() {
     setOn(!off);
 
     const start = () => {
-      if (onRef.current && audio.paused) void audio.play().catch(() => {});
+      if (onRef.current && !heldRef.current && audio.paused) void audio.play().catch(() => {});
     };
     window.addEventListener("pointerdown", start, true);
     window.addEventListener("keydown", start, true);
@@ -62,9 +64,18 @@ export function useMusic() {
       // Private browsing may refuse storage; the choice lasts for this visit.
     }
     if (!audio) return;
-    if (next) void audio.play().catch(() => {});
+    if (next && !heldRef.current) void audio.play().catch(() => {});
     else audio.pause();
   }, []);
 
-  return { on, toggle };
+  const hold = useCallback((held: boolean) => {
+    if (heldRef.current === held) return;
+    heldRef.current = held;
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (held) audio.pause();
+    else if (onRef.current) void audio.play().catch(() => {});
+  }, []);
+
+  return { on, toggle, hold };
 }

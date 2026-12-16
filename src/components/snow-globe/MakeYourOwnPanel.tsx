@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MAX_IDEA_LENGTH, MODELS } from "@/lib/drawing-config";
 import type { Photo } from "./photo";
+import { useDictation, type Dictation } from "./use-dictation";
 import type { Drawing } from "./use-drawing";
 
 const focusRing =
@@ -12,6 +13,8 @@ const quietButton = `min-h-11 rounded px-3 text-sm font-bold transition-colors h
 type SubjectProps = {
   idea: string;
   onIdeaChange: (idea: string) => void;
+  /** Told when the microphone opens and closes, so the music can make way. */
+  onListening: (listening: boolean) => void;
   photo: Photo | null;
   photoFailure: string | null;
   onPhotoChoose: (file: File) => void;
@@ -68,6 +71,7 @@ export function MakeYourOwnPanel({
 function IdeaForm({
   idea,
   onIdeaChange,
+  onListening,
   photo,
   photoFailure,
   onPhotoChoose,
@@ -97,7 +101,23 @@ function IdeaForm({
     (photo ? submitRef : uploadRef).current?.focus();
   }, [photo]);
 
-  const ready = photo !== null || idea.trim() !== "";
+  const [cutShort, setCutShort] = useState(false);
+  const { dictation, toggle: toggleDictation } = useDictation((spoken) => {
+    const text = [idea.trim(), spoken].filter(Boolean).join(" ");
+    const fitted = fitIdea(text);
+    onIdeaChange(fitted);
+    setCutShort(fitted !== text);
+    inputRef.current?.focus();
+  });
+  const listening = dictation.status === "starting" || dictation.status === "recording";
+  const dictating = listening || dictation.status === "writing";
+  useEffect(() => {
+    if (!listening) return;
+    onListening(true);
+    return () => onListening(false);
+  }, [listening, onListening]);
+
+  const ready = !dictating && (photo !== null || idea.trim() !== "");
 
   return (
     <form
@@ -117,22 +137,29 @@ function IdeaForm({
       <label htmlFor="globe-idea" className="mt-1 block text-sm text-[#c0d9ea]">
         {photo ? "Anything to add? (optional)" : "What would you like in your globe?"}
       </label>
-      <textarea
-        ref={inputRef}
-        id="globe-idea"
-        rows={2}
-        value={idea}
-        maxLength={MAX_IDEA_LENGTH}
-        placeholder={photo ? "Just the dog, not the sofa" : "My grandmother’s teapot"}
-        aria-describedby={failure ? "globe-idea-failure" : undefined}
-        onChange={(event) => onIdeaChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          event.currentTarget.form?.requestSubmit();
-        }}
-        className={`mt-2 block w-full resize-none rounded border border-[#5b7d9c] bg-[#07182e] px-3 py-2 text-base placeholder:text-[#8fa9bd] ${focusRing}`}
-      />
+      <div className="mt-2 flex gap-2">
+        <textarea
+          ref={inputRef}
+          id="globe-idea"
+          rows={2}
+          value={idea}
+          maxLength={MAX_IDEA_LENGTH}
+          placeholder={photo ? "Just the dog, not the sofa" : "My grandmother’s teapot"}
+          aria-describedby={failure ? "globe-idea-failure" : undefined}
+          onChange={(event) => {
+            onIdeaChange(event.target.value);
+            setCutShort(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }}
+          className={`block max-h-36 min-h-16 min-w-0 flex-1 resize-none field-sizing-content rounded border border-[#5b7d9c] bg-[#07182e] px-3 py-2 text-base placeholder:text-[#8fa9bd] ${focusRing}`}
+        />
+        <MicrophoneButton dictation={dictation} onClick={toggleDictation} />
+      </div>
+      <DictationStatus dictation={dictation} cutShort={cutShort} />
       {!photo && (
         <div className="mt-2 flex gap-2">
           <PhotoInput ref={uploadRef} label="Upload a photo" onChoose={onPhotoChoose}>
@@ -169,6 +196,86 @@ function IdeaForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/** Cuts text that's too long for the box after its last whole word. */
+function fitIdea(text: string) {
+  if (text.length <= MAX_IDEA_LENGTH) return text;
+  return text.slice(0, MAX_IDEA_LENGTH + 1).replace(/\s+\S*$/, "").slice(0, MAX_IDEA_LENGTH);
+}
+
+/** Tap to describe it out loud, and tap again to finish. */
+function MicrophoneButton({
+  dictation,
+  onClick,
+}: {
+  dictation: Dictation;
+  onClick: () => void;
+}) {
+  const recording = dictation.status === "recording";
+  const waiting = dictation.status === "starting" || dictation.status === "writing";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={recording ? "Stop recording" : "Describe it out loud"}
+      title={recording ? "Stop recording" : "Describe it out loud"}
+      aria-disabled={waiting || undefined}
+      className={`grid w-11 shrink-0 place-items-center rounded border transition-colors ${focusRing} ${
+        recording
+          ? "border-[#ffc061] bg-[#ffc061] text-[#07182e] hover:bg-[#ffd48f]"
+          : "border-[#5b7d9c] hover:bg-[#1b3c5d] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
+      }`}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        className="h-5 w-5 fill-none stroke-current"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {recording ? (
+          <rect x="7" y="7" width="10" height="10" rx="1.5" className="fill-current" />
+        ) : (
+          <>
+            <rect x="9" y="3.5" width="6" height="10.5" rx="3" />
+            <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5M9 20.5h6" />
+          </>
+        )}
+      </svg>
+    </button>
+  );
+}
+
+function DictationStatus({ dictation, cutShort }: { dictation: Dictation; cutShort: boolean }) {
+  if (dictation.status === "failed") {
+    return (
+      <p role="alert" className="mt-2 text-sm text-[#ffb59e]">
+        {dictation.reason}
+      </p>
+    );
+  }
+  const message =
+    dictation.status === "starting"
+      ? "Waiting for the microphone…"
+      : dictation.status === "recording"
+        ? "Listening. Tap again when you’re done."
+        : dictation.status === "writing"
+          ? "Writing down what you said…"
+          : cutShort
+            ? "That was too long to fit, so the end was left off."
+            : null;
+  return (
+    <div className="flex items-baseline justify-between gap-2 text-sm">
+      <p role="status" className={message ? "mt-2" : undefined}>
+        {message}
+      </p>
+      {dictation.status === "recording" && (
+        <span className="tabular-nums text-[#c0d9ea]">{dictation.seconds}s</span>
+      )}
+    </div>
   );
 }
 

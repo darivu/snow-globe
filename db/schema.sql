@@ -25,3 +25,6 @@ create table if not exists drawing_attempts (
 );
 
 create index if not exists drawing_attempts_created_at_idx on drawing_attempts (created_at);
+
+-- What the attempt was: a drawing, or speech turned into text.
+alter table drawing_attempts add column if not exists kind text not null default 'drawing';

@@ -226,6 +226,7 @@ export function SnowGlobe() {
         <MakeYourOwnPanel
           idea={idea}
           onIdeaChange={setIdea}
+          onListening={music.hold}
           photo={photo.photo}
           photoFailure={photo.failure}
           onPhotoChoose={photo.choose}
