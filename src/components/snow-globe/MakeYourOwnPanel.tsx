@@ -82,9 +82,9 @@ export function MakeYourOwnPanel({
         ref={titleRef}
         id="make-your-own-title"
         tabIndex={-1}
-        className="globe-title pr-10 text-[1.75rem] leading-tight outline-none"
+        className="globe-title pr-10 text-[1.75rem] leading-tight beside:max-xl:text-[1.4rem] outline-none"
       >
-        {editing ? "Edit" : "Choose what’s inside"}
+        {editing ? "Edit" : "Customize your globe"}
       </h2>
       {!busy && (
         <button

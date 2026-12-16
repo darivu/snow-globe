@@ -228,7 +228,7 @@ export function SnowGlobe({ shared, making = false }: { shared?: SharedDrawing; 
           {mayDraw && (
             <ControlButton
               ref={makeButtonRef}
-              label={editing ? "Edit" : "Choose what’s inside"}
+              label={editing ? "Edit" : "Customize your globe"}
               primary={!panelOpen}
               expanded={panelOpen}
               controls="make-your-own"
