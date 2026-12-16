@@ -228,7 +228,7 @@ export function SnowGlobe({ shared, making = false }: { shared?: SharedDrawing; 
           {mayDraw && (
             <ControlButton
               ref={makeButtonRef}
-              label={editing ? "Edit" : "Make your own"}
+              label={editing ? "Edit" : "Choose what’s inside"}
               primary={!panelOpen}
               expanded={panelOpen}
               controls="make-your-own"
@@ -285,6 +285,7 @@ export function SnowGlobe({ shared, making = false }: { shared?: SharedDrawing; 
       {panelOpen && (
         <MakeYourOwnPanel
           editing={editing !== null}
+          replacesHouse={!globe}
           takesFocus={making || panelChoice === true}
           idea={idea}
           onIdeaChange={setIdea}

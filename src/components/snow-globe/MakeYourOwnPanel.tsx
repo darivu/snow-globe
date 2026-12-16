@@ -30,6 +30,7 @@ type SubjectProps = {
 export function MakeYourOwnPanel({
   drawing,
   editing,
+  replacesHouse,
   takesFocus,
   onDraw,
   onCancel,
@@ -38,6 +39,8 @@ export function MakeYourOwnPanel({
 }: SubjectProps & {
   drawing: Drawing;
   editing: boolean;
+  /** Whether the cabin is what a drawing would take the place of. */
+  replacesHouse: boolean;
   /** Whether typing can start as soon as it opens. Off when it opens by itself. */
   takesFocus: boolean;
   onDraw: () => void;
@@ -73,7 +76,7 @@ export function MakeYourOwnPanel({
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
       }}
-      className="absolute inset-x-3 bottom-[calc(max(1.5rem,env(safe-area-inset-bottom))+9rem)] mx-auto max-w-sm rounded-lg bg-[#f6ebd6] p-5 text-[#07182e] shadow-[0_0_0_4px_#ffc061,0_0_70px_6px_#ffc06173,0_16px_36px_#030d1c] transition duration-500 ease-out starting:translate-y-6 starting:opacity-0 motion-reduce:transition-none md:bottom-28 beside:top-1/2 beside:right-6 beside:bottom-auto beside:left-auto beside:mx-0 beside:w-72 beside:-translate-y-1/2 starting:beside:translate-x-10 starting:beside:-translate-y-1/2 xl:beside:w-84"
+      className="absolute inset-x-3 bottom-[calc(max(1.5rem,env(safe-area-inset-bottom))+9rem)] mx-auto max-h-[calc(100dvh-max(1.5rem,env(safe-area-inset-bottom))-9.75rem)] max-w-sm overflow-y-auto rounded-lg bg-[#f6ebd6] p-5 text-[#07182e] shadow-[0_0_0_4px_#ffc061,0_0_70px_6px_#ffc06173,0_16px_36px_#030d1c] transition duration-500 ease-out starting:translate-y-6 starting:opacity-0 motion-reduce:transition-none md:bottom-28 md:max-h-[calc(100dvh-7.75rem)] beside:top-1/2 beside:max-h-[calc(100dvh-2rem)] beside:right-6 beside:bottom-auto beside:left-auto beside:mx-0 beside:w-72 beside:-translate-y-1/2 starting:beside:translate-x-10 starting:beside:-translate-y-1/2 xl:beside:w-84"
     >
       <h2
         ref={titleRef}
@@ -81,7 +84,7 @@ export function MakeYourOwnPanel({
         tabIndex={-1}
         className="globe-title pr-10 text-[1.75rem] leading-tight outline-none"
       >
-        {editing ? "Edit" : "Make your own"}
+        {editing ? "Edit" : "Choose what’s inside"}
       </h2>
       {!busy && (
         <button
@@ -114,6 +117,7 @@ export function MakeYourOwnPanel({
           {...subject}
           inputRef={inputRef}
           editing={editing}
+          replacesHouse={replacesHouse}
           failure={drawing.status === "failed" ? drawing.reason : null}
           onDraw={onDraw}
         />
@@ -132,11 +136,13 @@ function IdeaForm({
   onPhotoRemove,
   inputRef,
   editing,
+  replacesHouse,
   failure,
   onDraw,
 }: SubjectProps & {
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
   editing: boolean;
+  replacesHouse: boolean;
   failure: string | null;
   onDraw: () => void;
 }) {
@@ -188,12 +194,14 @@ function IdeaForm({
           </button>
         </div>
       )}
-      <label htmlFor="globe-idea" className="mt-1.5 block font-bold">
+      <label htmlFor="globe-idea" className="mt-1.5 block leading-snug font-bold">
         {photo
           ? "Anything to add? (optional)"
           : editing
             ? "Change what’s in your globe"
-            : "What would you like in your globe?"}
+            : replacesHouse
+              ? "Describe what you’d like in your globe, and we’ll replace the house with an image we’ve drawn for you."
+              : "Describe what you’d like in your globe, and we’ll draw it for you."}
       </label>
       <div className="mt-2 flex gap-2">
         <textarea

@@ -108,7 +108,8 @@ export async function findSharedDrawing(shareId: string, visitor: string | null 
 /** Everyone's latest pictures, newest first. Server only. */
 export async function listPublicDrawings() {
   const rows = await database()`
-    select id, share_id as "shareId", idea, image_url as "imageUrl", media_type as "mediaType"
+    select id, share_id as "shareId", number, idea, image_url as "imageUrl",
+      media_type as "mediaType"
     from drawings
     where hidden_at is null
     order by created_at desc

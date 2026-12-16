@@ -24,7 +24,10 @@ export type SharedDrawing = Pick<
 };
 
 /** What everyone sees on the shelf. Never says which visitor made it. */
-export type PublicDrawing = Pick<SavedDrawing, "id" | "shareId" | "idea" | "imageUrl" | "mediaType">;
+export type PublicDrawing = Pick<
+  SavedDrawing,
+  "id" | "shareId" | "number" | "idea" | "imageUrl" | "mediaType"
+>;
 
 /** On /api/draw answers: the id the picture was kept under. Missing when it couldn't be kept. */
 export const DRAWING_ID_HEADER = "X-Drawing-Id";

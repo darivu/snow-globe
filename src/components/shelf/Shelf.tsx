@@ -12,7 +12,7 @@ export function GlobeShelf({
 }) {
   return (
     <Shelves>
-      {drawings.map(({ id, shareId, idea, imageUrl, mediaType }) => (
+      {drawings.map(({ id, shareId, number, idea, imageUrl, mediaType }) => (
         <li key={id}>
           <a
             href={`/g/${shareId}`}
@@ -32,9 +32,14 @@ export function GlobeShelf({
                 </MiniGlobe>
               }
               label={
-                <span className="relative line-clamp-2 text-center text-sm leading-snug wrap-anywhere text-balance group-hover:text-[#ffc061]">
-                  {idea || "From a photo"}
-                </span>
+                <>
+                  <h2 className="globe-title text-xl leading-tight group-hover:text-[#ffc061]">
+                    Globe #{number}
+                  </h2>
+                  <p className="mt-1 line-clamp-2 text-sm leading-snug wrap-anywhere text-balance text-[#d5e6f2] group-hover:text-[#ffc061]">
+                    {idea || "From a photo"}
+                  </p>
+                </>
               }
             />
           </a>
@@ -64,7 +69,12 @@ export function LoadingShelf() {
                   className="animate-pulse opacity-60 motion-reduce:animate-none"
                 />
               }
-              label={<span className="relative h-3 w-3/5 rounded-full bg-[#39769f]/70" />}
+              label={
+                <>
+                  <div className="mx-auto mt-1.5 h-4 w-2/5 rounded-full bg-[#39769f]" />
+                  <div className="mx-auto mt-3 h-3 w-3/5 rounded-full bg-[#39769f]/70" />
+                </>
+              }
             />
           </li>
         ))}
@@ -166,16 +176,16 @@ function Shelves({ hidden, children }: { hidden?: boolean; children: React.React
   );
 }
 
-/** One place on a shelf: a globe, and what it's called on the front of the board below. */
+/** One place on a shelf: a globe, and its number and words on the front of the board below. */
 function Place({ globe, label }: { globe: React.ReactNode; label: React.ReactNode }) {
   return (
     <>
-      <span className="flex justify-center px-3 pt-8 sm:px-6 sm:pt-10">{globe}</span>
-      <span className="relative flex h-16 items-center justify-center px-2.5 sm:px-4">
+      <div className="flex justify-center px-3 pt-8 sm:px-6 sm:pt-10">{globe}</div>
+      <div className="relative h-25 px-2.5 pt-3.5 text-center sm:px-4">
         {/* Runs on past the last globe, to the end of the shelf. */}
         <Board aria-hidden="true" className="absolute inset-y-0 left-0 w-[64rem]" />
-        {label}
-      </span>
+        <div className="relative">{label}</div>
+      </div>
     </>
   );
 }
