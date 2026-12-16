@@ -7,8 +7,9 @@ import { useDictation, type Dictation } from "./use-dictation";
 import type { Drawing } from "./use-drawing";
 
 const focusRing =
-  "outline-none focus-visible:ring-2 focus-visible:ring-[#ffc061] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0c2038]";
-const quietButton = `min-h-11 rounded px-3 text-sm font-bold transition-colors hover:bg-[#1b3c5d] ${focusRing}`;
+  "outline-none focus-visible:ring-2 focus-visible:ring-[#1769b0] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f6ebd6]";
+const quietButton = `min-h-11 rounded px-3 text-sm font-bold transition-colors hover:bg-[#e6d6b8] ${focusRing}`;
+const alert = "mt-2 text-sm font-bold text-[#a02015]";
 
 type SubjectProps = {
   idea: string;
@@ -21,20 +22,49 @@ type SubjectProps = {
   onPhotoRemove: () => void;
 };
 
-/** Where you describe, or photograph, what should stand in the globe, and follow the drawing. */
+/**
+ * Where you describe, or photograph, what should stand in the globe, and follow
+ * the drawing. With editing, that replaces what's in a globe you made before.
+ * Pale and glowing, as it's the one thing to do on a night-blue page.
+ */
 export function MakeYourOwnPanel({
   drawing,
+  editing,
+  takesFocus,
   onDraw,
   onCancel,
   onClose,
   ...subject
 }: SubjectProps & {
   drawing: Drawing;
+  editing: boolean;
+  /** Whether typing can start as soon as it opens. Off when it opens by itself. */
+  takesFocus: boolean;
   onDraw: () => void;
   onCancel: () => void;
   onClose: () => void;
 }) {
   const busy = drawing.status === "drawing" || drawing.status === "placing";
+  const done = drawing.status === "done";
+
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const wasBusyRef = useRef(false);
+  useEffect(() => {
+    if (busy) {
+      wasBusyRef.current = true;
+      return;
+    }
+    if (wasBusyRef.current && done) {
+      // Not the text box, so the shortcuts work on the new globe.
+      titleRef.current!.focus();
+    } else if (wasBusyRef.current || takesFocus) {
+      const input = inputRef.current!;
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+    wasBusyRef.current = false;
+  }, [busy, done, takesFocus]);
 
   return (
     <section
@@ -43,11 +73,34 @@ export function MakeYourOwnPanel({
       onKeyDown={(event) => {
         if (event.key === "Escape") onClose();
       }}
-      className="absolute inset-x-3 bottom-[calc(max(1.5rem,env(safe-area-inset-bottom))+9rem)] mx-auto max-w-sm rounded-md border border-[#5b7d9c] bg-[#0c2038] p-4 shadow-[0_3px_0_#050f1e,0_12px_30px_#030d1c,inset_0_0_0_2px_#182f47] md:bottom-28 md:left-6 md:right-auto md:mx-0 md:w-72"
+      className="absolute inset-x-3 bottom-[calc(max(1.5rem,env(safe-area-inset-bottom))+9rem)] mx-auto max-w-sm rounded-lg bg-[#f6ebd6] p-5 text-[#07182e] shadow-[0_0_0_4px_#ffc061,0_0_70px_6px_#ffc06173,0_16px_36px_#030d1c] transition duration-500 ease-out starting:translate-y-6 starting:opacity-0 motion-reduce:transition-none md:bottom-28 beside:top-1/2 beside:right-6 beside:bottom-auto beside:left-auto beside:mx-0 beside:w-72 beside:-translate-y-1/2 starting:beside:translate-x-10 starting:beside:-translate-y-1/2 xl:beside:w-84"
     >
-      <h2 id="make-your-own-title" className="globe-title text-xl leading-tight">
-        Make your own
+      <h2
+        ref={titleRef}
+        id="make-your-own-title"
+        tabIndex={-1}
+        className="globe-title pr-10 text-[1.75rem] leading-tight outline-none"
+      >
+        {editing ? "Edit" : "Make your own"}
       </h2>
+      {!busy && (
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={onClose}
+          className={`absolute top-3 right-3 grid size-11 place-items-center rounded transition-colors hover:bg-[#e6d6b8] ${focusRing}`}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            className="h-5 w-5 fill-none stroke-current"
+            strokeWidth="2"
+            strokeLinecap="round"
+          >
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      )}
       {busy ? (
         <Progress
           drawing={drawing}
@@ -59,9 +112,10 @@ export function MakeYourOwnPanel({
       ) : (
         <IdeaForm
           {...subject}
+          inputRef={inputRef}
+          editing={editing}
           failure={drawing.status === "failed" ? drawing.reason : null}
           onDraw={onDraw}
-          onClose={onClose}
         />
       )}
     </section>
@@ -76,21 +130,16 @@ function IdeaForm({
   photoFailure,
   onPhotoChoose,
   onPhotoRemove,
+  inputRef,
+  editing,
   failure,
   onDraw,
-  onClose,
 }: SubjectProps & {
+  inputRef: React.RefObject<HTMLTextAreaElement | null>;
+  editing: boolean;
   failure: string | null;
   onDraw: () => void;
-  onClose: () => void;
 }) {
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const input = inputRef.current!;
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-  }, []);
-
   // Adding or removing a photo swaps the control that had focus for another.
   const submitRef = useRef<HTMLButtonElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
@@ -117,13 +166,18 @@ function IdeaForm({
     return () => onListening(false);
   }, [listening, onListening]);
 
-  const ready = !dictating && (photo !== null || idea.trim() !== "");
+  const empty = photo === null && idea.trim() === "";
+  /** Set by asking for a drawing of nothing, until there's something. */
+  const [askedEmpty, setAskedEmpty] = useState(false);
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready) onDraw();
+        if (dictating) return;
+        if (!empty) return onDraw();
+        setAskedEmpty(true);
+        inputRef.current?.focus();
       }}
     >
       {photo && (
@@ -134,28 +188,33 @@ function IdeaForm({
           </button>
         </div>
       )}
-      <label htmlFor="globe-idea" className="mt-1 block text-sm text-[#c0d9ea]">
-        {photo ? "Anything to add? (optional)" : "What would you like in your globe?"}
+      <label htmlFor="globe-idea" className="mt-1.5 block font-bold">
+        {photo
+          ? "Anything to add? (optional)"
+          : editing
+            ? "Change what’s in your globe"
+            : "What would you like in your globe?"}
       </label>
       <div className="mt-2 flex gap-2">
         <textarea
           ref={inputRef}
           id="globe-idea"
-          rows={2}
+          rows={3}
           value={idea}
           maxLength={MAX_IDEA_LENGTH}
           placeholder={photo ? "Just the dog, not the sofa" : "My grandmother’s teapot"}
-          aria-describedby={failure ? "globe-idea-failure" : undefined}
+          aria-describedby={failure || askedEmpty ? "globe-idea-failure" : undefined}
           onChange={(event) => {
             onIdeaChange(event.target.value);
             setCutShort(false);
+            setAskedEmpty(false);
           }}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault();
             event.currentTarget.form?.requestSubmit();
           }}
-          className={`block max-h-36 min-h-16 min-w-0 flex-1 resize-none field-sizing-content rounded border border-[#5b7d9c] bg-[#07182e] px-3 py-2 text-base placeholder:text-[#8fa9bd] ${focusRing}`}
+          className={`block max-h-36 min-h-22 min-w-0 flex-1 resize-none field-sizing-content rounded border-2 border-[#4d6a85] bg-white px-3 py-2 text-base placeholder:text-[#5f7488] ${focusRing}`}
         />
         <MicrophoneButton dictation={dictation} onClick={toggleDictation} />
       </div>
@@ -173,34 +232,32 @@ function IdeaForm({
         </div>
       )}
       {photoFailure && (
-        <p role="alert" className="mt-2 text-sm text-[#ffb59e]">
+        <p role="alert" className={alert}>
           {photoFailure}
         </p>
       )}
-      {failure && (
-        <p id="globe-idea-failure" role="alert" className="mt-2 text-sm wrap-anywhere text-[#ffb59e]">
-          {failure}
+      {(failure || (askedEmpty && empty)) && (
+        <p id="globe-idea-failure" role="alert" className={`${alert} wrap-anywhere`}>
+          {askedEmpty && empty ? "Describe something, or add a photo, first." : failure}
         </p>
       )}
-      <p id="globe-public" className="mt-3 text-xs text-[#c0d9ea]">
-        {photo
-          ? "The drawing and your note go on the public shelf. Your photo isn’t kept."
-          : "The picture and your words go on the public shelf for anyone to see."}
+      <button
+        type="submit"
+        ref={submitRef}
+        aria-describedby="globe-public"
+        disabled={dictating}
+        className={`mt-4 min-h-13 w-full rounded-md bg-[#ffb53d] px-4 text-lg font-bold shadow-[0_4px_0_#a8640f] transition hover:bg-[#ffc461] active:translate-y-0.5 active:shadow-[0_2px_0_#a8640f] disabled:opacity-50 ${focusRing}`}
+      >
+        {failure ? "Try again" : editing ? "Redraw my globe" : "Create my globe"}
+      </button>
+      <p id="globe-public" className="mt-4 text-xs text-[#35506b]">
+        {editing
+          ? "This replaces the picture and words anyone can see on the public shelf."
+          : photo
+            ? "The drawing and your note go on the public shelf."
+            : "The picture and your words go on the public shelf for anyone to see."}
+        {photo && " Your photo isn’t kept."}
       </p>
-      <div className="mt-3 flex justify-end gap-1">
-        <button type="button" onClick={onClose} className={quietButton}>
-          Close
-        </button>
-        <button
-          type="submit"
-          ref={submitRef}
-          aria-describedby="globe-public"
-          disabled={!ready}
-          className={`min-h-11 rounded bg-[#ffc061] px-4 text-sm font-bold text-[#07182e] transition-colors hover:bg-[#ffd48f] disabled:opacity-50 disabled:hover:bg-[#ffc061] ${focusRing}`}
-        >
-          {failure ? "Try again" : "Draw it"}
-        </button>
-      </div>
     </form>
   );
 }
@@ -228,10 +285,10 @@ function MicrophoneButton({
       aria-label={recording ? "Stop recording" : "Describe it out loud"}
       title={recording ? "Stop recording" : "Describe it out loud"}
       aria-disabled={waiting || undefined}
-      className={`grid w-11 shrink-0 place-items-center rounded border transition-colors ${focusRing} ${
+      className={`grid w-11 shrink-0 place-items-center rounded border-2 transition-colors ${focusRing} ${
         recording
-          ? "border-[#ffc061] bg-[#ffc061] text-[#07182e] hover:bg-[#ffd48f]"
-          : "border-[#5b7d9c] hover:bg-[#1b3c5d] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
+          ? "border-[#a02015] bg-[#a02015] text-white hover:bg-[#b92b1f]"
+          : "border-[#4d6a85] hover:bg-[#e6d6b8] aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
       }`}
     >
       <svg
@@ -258,7 +315,7 @@ function MicrophoneButton({
 function DictationStatus({ dictation, cutShort }: { dictation: Dictation; cutShort: boolean }) {
   if (dictation.status === "failed") {
     return (
-      <p role="alert" className="mt-2 text-sm text-[#ffb59e]">
+      <p role="alert" className={alert}>
         {dictation.reason}
       </p>
     );
@@ -279,7 +336,7 @@ function DictationStatus({ dictation, cutShort }: { dictation: Dictation; cutSho
         {message}
       </p>
       {dictation.status === "recording" && (
-        <span className="tabular-nums text-[#c0d9ea]">{dictation.seconds}s</span>
+        <span className="tabular-nums text-[#35506b]">{dictation.seconds}s</span>
       )}
     </div>
   );
@@ -301,7 +358,7 @@ function PhotoInput({
 }) {
   return (
     <label
-      className={`min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded border border-[#5b7d9c] px-2 text-xs font-bold transition-colors hover:bg-[#1b3c5d] has-focus-visible:ring-2 has-focus-visible:ring-[#ffc061] ${
+      className={`min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded border-2 border-[#4d6a85] px-2 text-sm font-bold transition-colors hover:bg-[#e6d6b8] has-focus-visible:ring-2 has-focus-visible:ring-[#1769b0] ${
         useCamera ? "hidden pointer-coarse:flex" : "flex"
       }`}
     >
@@ -340,7 +397,7 @@ function PhotoThumbnail({ photo }: { photo: Photo }) {
     <img
       src={photo.url}
       alt="Your photo"
-      className="size-16 shrink-0 rounded-sm border border-[#5b7d9c] object-cover"
+      className="size-16 shrink-0 rounded-sm border-2 border-[#4d6a85] object-cover"
     />
   );
 }
@@ -366,7 +423,7 @@ function Progress({
       <div className="mt-1 flex items-center gap-3">
         {photo && <PhotoThumbnail photo={photo} />}
         {idea.trim() && (
-          <p className="line-clamp-2 text-sm wrap-anywhere text-[#c0d9ea]">“{idea.trim()}”</p>
+          <p className="line-clamp-2 text-sm wrap-anywhere text-[#35506b]">“{idea.trim()}”</p>
         )}
       </div>
       <p role="status" className="mt-2 text-sm">
@@ -378,7 +435,7 @@ function Progress({
       </p>
       <div className="mt-3 flex items-center justify-end gap-1">
         {drawing.status === "drawing" && (
-          <span className="mr-auto text-sm tabular-nums text-[#c0d9ea]">{drawing.seconds}s</span>
+          <span className="mr-auto text-sm tabular-nums text-[#35506b]">{drawing.seconds}s</span>
         )}
         <button type="button" onClick={onCancel} className={quietButton}>
           Cancel

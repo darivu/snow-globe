@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/draw": ["./docs/object-style-guide.md", "./docs/object-style-example.png"],
   },
-  // Small versions of generated pictures, for the menu of previous ones.
+  // Small versions of generated pictures, for the shelf.
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/drawings/**" },

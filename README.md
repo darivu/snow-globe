@@ -45,7 +45,7 @@ are needed.
   paper-cut window and desk, and the snow, drawn as particles that settle on
   the snow bed
 - The cabin is a single cut-out picture standing inside the glass
-  (`public/scene/cabin.png`)
+  (`public/scene/cabin.webp`)
 
 | Path | What's there |
 | --- | --- |

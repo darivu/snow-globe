@@ -1,21 +1,33 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { EmptyShelf, GlobeShelf, LoadingShelf, ShelfProblem } from "@/components/shelf/Shelf";
+import { Bookcase, EmptyShelf, GlobeShelf, LoadingShelf, ShelfProblem } from "@/components/shelf/Shelf";
 import { listPublicDrawings } from "@/lib/drawing-store";
 
 export const metadata: Metadata = {
-  title: "Snow Globes",
+  title: "Snow Globe Collection",
   description: "A shelf of snow globes anyone can add to. Describe anything, and see it in the snow.",
 };
 
-/** Everyone's snow globes, on a shelf. */
+/** Everyone's snow globes, in a bookcase in the room where each one is shown. */
 export default function Home() {
   return (
-    <main className="min-h-dvh bg-[radial-gradient(ellipse_at_50%_0%,#123c69_0%,#07182e_65%)] pb-16">
-      <header className="flex flex-col items-center gap-5 px-6 pt-10 pb-10 text-center sm:pt-14">
+    <main className="relative isolate min-h-dvh px-3 pb-14 sm:px-6">
+      {/* The winter window and desk from the globe's own page. It stays put as the bookcase scrolls. */}
+      <div aria-hidden="true" className="fixed inset-x-0 top-0 -z-10 h-lvh">
+        <Image
+          src="/scene/room.webp"
+          alt=""
+          fill
+          preload
+          sizes="(max-aspect-ratio: 8/5) 160vh, 100vw"
+          className="object-cover object-[66%_50%] sm:object-center"
+        />
+      </div>
+      <header className="flex flex-col items-center gap-5 px-3 pt-10 pb-9 text-center sm:pt-12">
         <h1 className="globe-title text-[clamp(2.2rem,5.7vw,3.65rem)] leading-none text-shadow-[0_3px_16px_#07182e]">
-          Snow Globes
+          Snow Globe Collection
         </h1>
         {/* A full page load: the globe page changes its own address, which the router can't follow back. */}
         <a
@@ -36,9 +48,11 @@ export default function Home() {
           Make your own
         </a>
       </header>
-      <Suspense fallback={<LoadingShelf />}>
-        <PublicShelf />
-      </Suspense>
+      <Bookcase>
+        <Suspense fallback={<LoadingShelf />}>
+          <PublicShelf />
+        </Suspense>
+      </Bookcase>
     </main>
   );
 }

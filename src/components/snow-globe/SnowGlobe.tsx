@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IMAGE_MODEL, MODELS } from "@/lib/drawing-config";
 import type { SharedDrawing } from "@/lib/saved-drawing";
 import { startBlowDetector } from "./blow-detector";
@@ -9,13 +9,21 @@ import { DeleteGlobe } from "./DeleteGlobe";
 import { MakeYourOwnPanel } from "./MakeYourOwnPanel";
 import { useMusic } from "./music";
 import { usePhoto } from "./photo";
-import { PreviousDrawingsPanel } from "./PreviousDrawingsPanel";
 import { createSnowGlobe, type SnowGlobeHandle } from "./scene";
 import { useShareLink } from "./share-link";
 import { useDrawing, type Drawn } from "./use-drawing";
 
 /** What stands inside the globe until you make your own. */
-const SCENE = "/scene/cabin.png";
+const SCENE = "/scene/cabin.webp";
+
+/** Room for the panel beside the globe. Matches the "beside" variant in globals.css. */
+const WIDE = "(min-width: 1024px) and (min-aspect-ratio: 6/5)";
+const isWide = () => window.matchMedia(WIDE).matches;
+function watchWide(onChange: () => void) {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
 
 type CameraState = "off" | "starting" | "on" | "error";
 
@@ -28,8 +36,9 @@ function ignoresShortcuts(event: KeyboardEvent) {
  * The snow globe on the desk under the winter window, with a cabin inside.
  * Shake it, blow on it (with the button or into the camera), listen, and have
  * something of your own drawn to stand in the cabin's place. Opened from a
- * link, it starts with the shared picture instead; with making, it starts by
- * asking what to draw.
+ * link, it starts with the shared picture instead, which only its maker can
+ * edit. The panel for making or editing is open beside the globe; on small
+ * screens, where it covers the globe, only with making.
  */
 export function SnowGlobe({ shared, making = false }: { shared?: SharedDrawing; making?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -39,19 +48,26 @@ export function SnowGlobe({ shared, making = false }: { shared?: SharedDrawing; 
   const camera = useBlowCamera(() => handleRef.current?.blow());
 
   const makeButtonRef = useRef<HTMLButtonElement>(null);
-  const previousButtonRef = useRef<HTMLButtonElement>(null);
-  const [panel, setPanel] = useState<"make" | "previous" | null>(making ? "make" : null);
-  const [idea, setIdea] = useState("");
+  const wide = useSyncExternalStore(watchWide, isWide, () => false);
+  /** Whether the panel was opened or closed by hand. Until then, it's open where it has room. */
+  const [panelChoice, setPanelChoice] = useState<boolean | null>(null);
+  const [idea, setIdea] = useState(shared?.mine ? shared.idea : "");
   const photo = usePhoto();
   /** The picture that stands in the globe; null for the cabin. */
   const [standing, setStanding] = useState<Drawn | null>(null);
-  const place = useCallback(async (src: string, by: Drawn | null) => {
+  const globe = standing ?? shared;
+  const mayDraw = !globe || globe.mine;
+  /** The share code of the visitor's own globe, which drawing updates. Null when drawing makes a new one. */
+  const editing = globe?.mine ? globe.shareId : null;
+  const panelOpen = mayDraw && (panelChoice ?? (making || wide));
+  const place = useCallback(async (src: string, by: Drawn) => {
     await handleRef.current?.setObject(src);
     setStanding(by);
-    setPanel(null);
+    // On small screens the panel would cover what was just placed.
+    if (!isWide()) setPanelChoice((choice) => ((choice ?? making) ? false : choice));
     // The address follows the globe, so refreshing brings the same one back.
-    window.history.replaceState(null, "", by?.shareId ? `/g/${by.shareId}` : "/make");
-  }, []);
+    window.history.replaceState(null, "", by.shareId ? `/g/${by.shareId}` : "/make");
+  }, [making]);
   const share = useShareLink();
   const [sharedFailed, setSharedFailed] = useState(false);
   const sharedControllerRef = useRef<AbortController | null>(null);
@@ -63,29 +79,17 @@ export function SnowGlobe({ shared, making = false }: { shared?: SharedDrawing; 
   }, [busy]);
 
   function closePanel() {
-    setPanel(null);
+    setPanelChoice(false);
     makeButtonRef.current?.focus();
   }
 
   async function drawSubject() {
-    const placed = await draw({ idea: idea.trim(), photo: photo.photo?.blob ?? null }, IMAGE_MODEL);
-    // A photo, and the note about it, are done with once they're drawn.
-    if (placed && photo.photo) {
-      photo.clear();
-      setIdea("");
-    }
-  }
-
-  const closePrevious = useCallback((returnFocus: boolean) => {
-    setPanel((open) => (open === "previous" ? null : open));
-    if (returnFocus) previousButtonRef.current?.focus();
-  }, []);
-
-  /** Stands an earlier picture, or the cabin, in the globe and forgets how the last drawing went. */
-  async function placePrevious(src: string, by: Drawn | null) {
-    sharedControllerRef.current?.abort();
-    await place(src, by);
-    cancel();
+    const placed = await draw(
+      { idea: idea.trim(), photo: photo.photo?.blob ?? null, editing },
+      IMAGE_MODEL,
+    );
+    // The words stay, ready to be edited.
+    if (placed) photo.clear();
   }
 
   useEffect(() => {
@@ -158,8 +162,8 @@ export function SnowGlobe({ shared, making = false }: { shared?: SharedDrawing; 
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_48%,transparent_48%,rgba(3,13,28,0.54)_100%)]" />
 
       <header className="pointer-events-none absolute inset-x-0 top-8 text-center sm:top-10 [@media(max-height:680px)]:top-4">
-        <h1 className="globe-title text-[clamp(2.2rem,5.7vw,3.65rem)] leading-none text-shadow-[0_3px_16px_#07182e]">
-          Snow Globe
+        <h1 className="globe-title text-[min(7.2vw,3.65rem)] leading-none text-shadow-[0_3px_16px_#07182e]">
+          {globe?.number ? `Globe #${globe.number}` : "Create your globe"}
         </h1>
         <p
           aria-live="polite"
@@ -173,9 +177,9 @@ export function SnowGlobe({ shared, making = false }: { shared?: SharedDrawing; 
                 ? "Starting the camera…"
                 : camera.state === "error"
                   ? "Camera unavailable"
-                  : panel !== "make" && busy
+                  : !panelOpen && busy
                     ? "Drawing your picture…"
-                    : panel !== "make" && drawing.status === "failed"
+                    : !panelOpen && drawing.status === "failed"
                       ? "Your picture didn’t work out"
                       : drawing.status === "done"
                         ? drawing.saved
@@ -221,28 +225,21 @@ export function SnowGlobe({ shared, making = false }: { shared?: SharedDrawing; 
         }`}
       >
         <div className={`${toolbar} md:order-last`}>
-          <ControlButton
-            ref={makeButtonRef}
-            label="Make your own"
-            expanded={panel === "make"}
-            controls="make-your-own"
-            onClick={() => (panel === "make" ? closePanel() : setPanel("make"))}
-          >
-            <path d="M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19 4 20Z" />
-            <path d="M14 6.5l3.5 3.5" />
-          </ControlButton>
-          <ControlButton
-            ref={previousButtonRef}
-            label="Previous"
-            expanded={panel === "previous"}
-            controls="previous-drawings"
-            onClick={() => (panel === "previous" ? closePrevious(true) : setPanel("previous"))}
-          >
-            <path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5L4.5 8.7" />
-            <path d="M4.5 4.5v4.2h4.2M12 8v4.2l2.8 1.8" />
-          </ControlButton>
-          {standing?.shareId && (
-            <ControlButton label="Share" onClick={() => void share.share(standing.shareId!)}>
+          {mayDraw && (
+            <ControlButton
+              ref={makeButtonRef}
+              label={editing ? "Edit" : "Make your own"}
+              primary={!panelOpen}
+              expanded={panelOpen}
+              controls="make-your-own"
+              onClick={() => (panelOpen ? closePanel() : setPanelChoice(true))}
+            >
+              <path d="M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19 4 20Z" />
+              <path d="M14 6.5l3.5 3.5" />
+            </ControlButton>
+          )}
+          {globe?.shareId && (
+            <ControlButton label="Share" onClick={() => void share.share(globe.shareId!)}>
               <path d="M12 15V4M8 7.5 12 3.5l4 4" />
               <path d="M8 11H5.5v9h13v-9H16" />
             </ControlButton>
@@ -252,7 +249,7 @@ export function SnowGlobe({ shared, making = false }: { shared?: SharedDrawing; 
           <ControlButton
             label="Shake"
             hint="Space"
-            primary
+            primary={!mayDraw}
             onClick={() => handleRef.current?.shake()}
           >
             <path d="M12 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Z" />
@@ -285,8 +282,10 @@ export function SnowGlobe({ shared, making = false }: { shared?: SharedDrawing; 
         </div>
       </div>
 
-      {panel === "make" && (
+      {panelOpen && (
         <MakeYourOwnPanel
+          editing={editing !== null}
+          takesFocus={making || panelChoice === true}
           idea={idea}
           onIdeaChange={setIdea}
           onListening={music.hold}
@@ -298,16 +297,6 @@ export function SnowGlobe({ shared, making = false }: { shared?: SharedDrawing; 
           onDraw={() => void drawSubject()}
           onCancel={cancel}
           onClose={closePanel}
-        />
-      )}
-      {panel === "previous" && (
-        <PreviousDrawingsPanel
-          buttonRef={previousButtonRef}
-          standing={standing}
-          busy={busy}
-          onPlace={placePrevious}
-          onPlaceCabin={() => placePrevious(SCENE, null)}
-          onClose={closePrevious}
         />
       )}
     </div>

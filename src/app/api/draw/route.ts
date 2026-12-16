@@ -1,6 +1,6 @@
 import { RetryError } from "ai";
 import { drawObject } from "@/lib/draw-object";
-import { saveDrawing } from "@/lib/drawing-store";
+import { mayEditDrawing, replaceDrawing, saveDrawing } from "@/lib/drawing-store";
 import { logFailure, statusOf, wasTurnedDown } from "@/lib/gateway-error";
 import {
   DAILY_LIMITS,
@@ -10,7 +10,7 @@ import {
   PHOTO_TYPE,
   type ModelKey,
 } from "@/lib/drawing-config";
-import { DRAWING_ID_HEADER, SHARE_ID_HEADER } from "@/lib/saved-drawing";
+import { DRAWING_ID_HEADER, NUMBER_HEADER, SHARE_ID_HEADER } from "@/lib/saved-drawing";
 import { releaseUse, reserveUse, type Reservation } from "@/lib/usage-limit";
 import { ensureVisitor } from "@/lib/visitor";
 
@@ -19,8 +19,9 @@ const TIME_LIMIT_MS = 280_000;
 
 /**
  * Takes a form with a model and an idea, a photo, or both. Draws it, keeps the
- * picture and answers with it, or { error } saying why not. The photo is only
- * passed on to the model, never kept.
+ * picture and answers with it, or { error } saying why not. With the share code
+ * of one of the visitor's own globes, it updates that globe instead of making a
+ * new one. The photo is only passed on to the model, never kept.
  */
 export async function POST(request: Request) {
   const form = await request.formData().catch(() => null);
@@ -28,6 +29,7 @@ export async function POST(request: Request) {
   const idea = typeof ideaField === "string" ? ideaField.trim() : "";
   const model = form?.get("model");
   const photo = form?.get("photo") ?? null;
+  const editing = form?.get("globe") ?? null;
   if (!idea && !photo) return failure(400, "Describe something to draw, or add a photo, first.");
   if (idea.length > MAX_IDEA_LENGTH) {
     return failure(400, `Keep the description under ${MAX_IDEA_LENGTH} characters.`);
@@ -42,6 +44,16 @@ export async function POST(request: Request) {
   }
 
   const visitor = await ensureVisitor();
+  if (editing !== null) {
+    try {
+      if (typeof editing !== "string" || !(await mayEditDrawing(visitor, editing))) {
+        return failure(403, "Only the browser that made this globe can edit it.");
+      }
+    } catch (error) {
+      console.error("Checking who made a globe failed", error);
+      return failure(503, "Editing is unavailable right now. Try again shortly.");
+    }
+  }
   let reservation: Reservation;
   try {
     reservation = await reserveUse("drawing", visitor);
@@ -58,19 +70,20 @@ export async function POST(request: Request) {
       { idea, photo: photo && new Uint8Array(await photo.arrayBuffer()) },
       AbortSignal.any([request.signal, AbortSignal.timeout(TIME_LIMIT_MS)]),
     );
+    if (editing !== null) {
+      try {
+        return answer(picture, await replaceDrawing(visitor, editing as string, idea, model, picture));
+      } catch (error) {
+        console.error("Updating the globe failed", error);
+        return failure(502, "The new picture couldn’t be saved, so your globe hasn’t changed. Try again.");
+      }
+    }
     // A picture that couldn't be kept is still worth showing.
     const saved = await saveDrawing(visitor, idea, model, picture).catch((error) => {
       console.error("Saving the drawing failed", error);
       return null;
     });
-    return new Response(picture.data, {
-      headers: {
-        "Content-Type": picture.mediaType,
-        "Cache-Control": "no-store",
-        ...(saved && { [DRAWING_ID_HEADER]: saved.id, [SHARE_ID_HEADER]: saved.shareId }),
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
+    return answer(picture, saved);
   } catch (error) {
     if (request.signal.aborted) return new Response(null, { status: 499 });
     logFailure("Drawing failed", error);
@@ -81,6 +94,24 @@ export async function POST(request: Request) {
     }
     return explain(error, MODELS[model].name);
   }
+}
+
+function answer(
+  picture: Awaited<ReturnType<typeof drawObject>>,
+  saved: { id: string; shareId: string; number: number } | null,
+) {
+  return new Response(picture.data, {
+    headers: {
+      "Content-Type": picture.mediaType,
+      "Cache-Control": "no-store",
+      ...(saved && {
+        [DRAWING_ID_HEADER]: saved.id,
+        [SHARE_ID_HEADER]: saved.shareId,
+        [NUMBER_HEADER]: String(saved.number),
+      }),
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
 
 function isModelKey(value: unknown): value is ModelKey {

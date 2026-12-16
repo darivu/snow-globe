@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ModelKey } from "@/lib/drawing-config";
-import { DRAWING_ID_HEADER, SHARE_ID_HEADER } from "@/lib/saved-drawing";
+import { DRAWING_ID_HEADER, NUMBER_HEADER, SHARE_ID_HEADER } from "@/lib/saved-drawing";
 import { makeCutOut } from "./cut-out";
 
 export type Drawing =
@@ -13,24 +13,31 @@ export type Drawing =
   | { status: "placing" }
   | { status: "failed"; reason: string };
 
-/** A picture's idea and model, and the id and share code it was kept under, if it could be. */
+/** A picture's idea and model, and the id, share code and number it was kept under, if it could be. */
 export type Drawn = {
   id: string | null;
   shareId: string | null;
+  number: number | null;
   idea: string;
   model: ModelKey;
-  /** This browser made it, so it may delete it. */
+  /** This browser made it, so it may edit or delete it. */
   mine: boolean;
 };
 
 /** An idea in words, or a photo with an optional note. */
-type Subject = { idea: string; photo: Blob | null };
+type Subject = {
+  idea: string;
+  photo: Blob | null;
+  /** The share code of the globe it's for, or null for a new one. */
+  editing: string | null;
+};
 
-async function requestPicture({ idea, photo }: Subject, model: ModelKey, signal: AbortSignal) {
+async function requestPicture({ idea, photo, editing }: Subject, model: ModelKey, signal: AbortSignal) {
   const form = new FormData();
   form.set("idea", idea);
   form.set("model", model);
   if (photo) form.set("photo", photo);
+  if (editing) form.set("globe", editing);
   let response: Response;
   try {
     response = await fetch("/api/draw", { method: "POST", body: form, signal });
@@ -46,6 +53,7 @@ async function requestPicture({ idea, photo }: Subject, model: ModelKey, signal:
     picture: await response.blob(),
     id: response.headers.get(DRAWING_ID_HEADER),
     shareId: response.headers.get(SHARE_ID_HEADER),
+    number: Number(response.headers.get(NUMBER_HEADER)) || null,
   };
 }
 
@@ -77,13 +85,13 @@ export function useDrawing(place: (src: string, by: Drawn) => Promise<void>) {
       );
       let src: string | undefined;
       try {
-        const { picture, id, shareId } = await requestPicture(subject, model, signal);
+        const { picture, id, shareId, number } = await requestPicture(subject, model, signal);
         clearInterval(timer);
         signal.throwIfAborted();
         setDrawing({ status: "placing" });
         src = URL.createObjectURL(await makeCutOut(picture));
         signal.throwIfAborted();
-        await place(src, { id, shareId, idea: subject.idea, model, mine: true });
+        await place(src, { id, shareId, number, idea: subject.idea, model, mine: true });
         if (signal.aborted) return false;
         setDrawing({ status: "done", saved: id !== null });
         return true;

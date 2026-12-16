@@ -147,7 +147,7 @@ export function createSnowGlobe(
     mesh.position.set(0, FLOOR_Y + height / 2 - 0.012, 0);
     mesh.castShadow = true;
     contents.add(mesh);
-    art.setWindowLight(src === "/scene/cabin.png");
+    art.setWindowLight(src === "/scene/cabin.webp");
   }
 
   // --- Sizing ----------------------------------------------------------------
