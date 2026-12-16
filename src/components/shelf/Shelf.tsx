@@ -1,5 +1,5 @@
 import Image from "next/image";
-import type { SavedDrawing } from "@/lib/saved-drawing";
+import type { PublicDrawing } from "@/lib/saved-drawing";
 
 /** How many globes stand in for the real ones while they load. */
 const PLACEHOLDERS = 8;
@@ -8,7 +8,7 @@ const PLACEHOLDERS = 8;
 export function GlobeShelf({
   drawings,
 }: {
-  drawings: Pick<SavedDrawing, "id" | "shareId" | "idea" | "imageUrl" | "mediaType">[];
+  drawings: PublicDrawing[];
 }) {
   return (
     <Planks>
@@ -45,7 +45,7 @@ export function LoadingShelf() {
   return (
     <>
       <p role="status" className="sr-only">
-        Getting your snow globes…
+        Getting the snow globes…
       </p>
       <Planks hidden>
         {Array.from({ length: PLACEHOLDERS }, (_, index) => (
@@ -68,8 +68,8 @@ export function LoadingShelf() {
 /** The shelf before anything has been made. */
 export function EmptyShelf() {
   return (
-    <ShelfNote title="Your shelf is empty">
-      Make your first snow globe from a few words or a photo, and it will stand here.
+    <ShelfNote title="The shelf is empty">
+      Make the first snow globe from a few words or a photo, and it will stand here.
     </ShelfNote>
   );
 }
@@ -77,7 +77,7 @@ export function EmptyShelf() {
 /** The shelf when the globes can't be fetched. */
 export function ShelfProblem() {
   return (
-    <ShelfNote title="Your snow globes couldn’t be loaded">
+    <ShelfNote title="The snow globes couldn’t be loaded">
       They’re still saved. Try refreshing the page.
     </ShelfNote>
   );

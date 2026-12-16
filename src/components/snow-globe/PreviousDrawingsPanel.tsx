@@ -111,7 +111,7 @@ export function PreviousDrawingsPanel({
       <h2 id="previous-drawings-title" className="globe-title px-2 pt-2 text-xl leading-tight">
         Previous pictures
       </h2>
-      <p className="px-2 pt-1 text-sm text-[#c0d9ea]">Only listed in this browser.</p>
+      <p className="px-2 pt-1 text-sm text-[#c0d9ea]">The ones you made in this browser.</p>
       {busy && (
         <p className="px-2 pt-1 text-sm text-[#c0d9ea]">
           You can pick one when the new picture is finished.

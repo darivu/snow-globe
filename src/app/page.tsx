@@ -1,21 +1,21 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { EmptyShelf, GlobeShelf, LoadingShelf, ShelfProblem } from "@/components/shelf/Shelf";
-import { listDrawings } from "@/lib/drawing-store";
-import { getVisitor } from "@/lib/visitor";
+import { listPublicDrawings } from "@/lib/drawing-store";
 
 export const metadata: Metadata = {
   title: "Snow Globes",
-  description: "A shelf for the snow globes you make. Describe anything, and see it in the snow.",
+  description: "A shelf of snow globes anyone can add to. Describe anything, and see it in the snow.",
 };
 
-/** The snow globes made in this browser, on a shelf. */
+/** Everyone's snow globes, on a shelf. */
 export default function Home() {
   return (
     <main className="min-h-dvh bg-[radial-gradient(ellipse_at_50%_0%,#123c69_0%,#07182e_65%)] pb-16">
       <header className="flex flex-col items-center gap-5 px-6 pt-10 pb-10 text-center sm:pt-14">
         <h1 className="globe-title text-[clamp(2.2rem,5.7vw,3.65rem)] leading-none text-shadow-[0_3px_16px_#07182e]">
-          Your Snow Globes
+          Snow Globes
         </h1>
         {/* A full page load: the globe page changes its own address, which the router can't follow back. */}
         <a
@@ -37,16 +37,15 @@ export default function Home() {
         </a>
       </header>
       <Suspense fallback={<LoadingShelf />}>
-        <MyShelf />
+        <PublicShelf />
       </Suspense>
     </main>
   );
 }
 
-async function MyShelf() {
-  const visitor = await getVisitor();
-  if (!visitor) return <EmptyShelf />;
-  const drawings = await listDrawings(visitor).catch((error) => {
+async function PublicShelf() {
+  await connection();
+  const drawings = await listPublicDrawings().catch((error) => {
     console.error("Loading the shelf failed", error);
     return null;
   });

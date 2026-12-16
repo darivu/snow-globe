@@ -182,6 +182,11 @@ function IdeaForm({
           {failure}
         </p>
       )}
+      <p id="globe-public" className="mt-3 text-xs text-[#c0d9ea]">
+        {photo
+          ? "The drawing and your note go on the public shelf. Your photo isn’t kept."
+          : "The picture and your words go on the public shelf for anyone to see."}
+      </p>
       <div className="mt-3 flex justify-end gap-1">
         <button type="button" onClick={onClose} className={quietButton}>
           Close
@@ -189,6 +194,7 @@ function IdeaForm({
         <button
           type="submit"
           ref={submitRef}
+          aria-describedby="globe-public"
           disabled={!ready}
           className={`min-h-11 rounded bg-[#ffc061] px-4 text-sm font-bold text-[#07182e] transition-colors hover:bg-[#ffd48f] disabled:opacity-50 disabled:hover:bg-[#ffc061] ${focusRing}`}
         >

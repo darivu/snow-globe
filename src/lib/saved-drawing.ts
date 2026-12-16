@@ -17,6 +17,9 @@ export type SavedDrawing = {
 /** What anyone with a globe's link receives, including what its maker wrote. */
 export type SharedDrawing = Pick<SavedDrawing, "id" | "shareId" | "idea" | "model" | "imageUrl">;
 
+/** What everyone sees on the shelf. Never says which visitor made it. */
+export type PublicDrawing = Pick<SavedDrawing, "id" | "shareId" | "idea" | "imageUrl" | "mediaType">;
+
 /** On /api/draw answers: the id the picture was kept under. Missing when it couldn't be kept. */
 export const DRAWING_ID_HEADER = "X-Drawing-Id";
 /** Sent along with it: the code in the picture's link. */
