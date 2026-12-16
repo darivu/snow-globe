@@ -1,18 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { IMAGE_MODEL, MODELS } from "@/lib/drawing-config";
 import { startBlowDetector } from "./blow-detector";
+import { MakeYourOwnPanel } from "./MakeYourOwnPanel";
 import { useMusic } from "./music";
+import { usePhoto } from "./photo";
+import { PreviousDrawingsPanel } from "./PreviousDrawingsPanel";
 import { createSnowGlobe, type SnowGlobeHandle } from "./scene";
+import { useDrawing, type Drawn } from "./use-drawing";
 
-/** What stands inside the globe: one scene, the same for everyone. */
+/** What stands inside the globe until you make your own. */
 const SCENE = "/scene/cabin.png";
 
 type CameraState = "off" | "starting" | "on" | "error";
 
+/** Shortcuts stay quiet while someone is typing or using a button. */
+function ignoresShortcuts(event: KeyboardEvent) {
+  return event.repeat || (event.target as HTMLElement).closest("button, textarea, input") !== null;
+}
+
 /**
  * The snow globe on the desk under the winter window, with a cabin inside.
- * Shake it, blow on it (with the button or into the camera), and listen.
+ * Shake it, blow on it (with the button or into the camera), listen, and have
+ * something of your own drawn to stand in the cabin's place.
  */
 export function SnowGlobe() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -21,13 +32,57 @@ export function SnowGlobe() {
   const music = useMusic();
   const camera = useBlowCamera(() => handleRef.current?.blow());
 
+  const makeButtonRef = useRef<HTMLButtonElement>(null);
+  const previousButtonRef = useRef<HTMLButtonElement>(null);
+  const [panel, setPanel] = useState<"make" | "previous" | null>(null);
+  const [idea, setIdea] = useState("");
+  const photo = usePhoto();
+  /** The picture that stands in the globe; null for the cabin. */
+  const [standing, setStanding] = useState<Drawn | null>(null);
+  const place = useCallback(async (src: string, by: Drawn | null) => {
+    await handleRef.current?.setObject(src);
+    setStanding(by);
+    setPanel(null);
+  }, []);
+  const { drawing, draw, cancel } = useDrawing(place);
+  const busy = drawing.status === "drawing" || drawing.status === "placing";
+
+  useEffect(() => {
+    handleRef.current?.setSnowing(busy);
+  }, [busy]);
+
+  function closePanel() {
+    setPanel(null);
+    makeButtonRef.current?.focus();
+  }
+
+  async function drawSubject() {
+    const placed = await draw({ idea: idea.trim(), photo: photo.photo?.blob ?? null }, IMAGE_MODEL);
+    // A photo, and the note about it, are done with once they're drawn.
+    if (placed && photo.photo) {
+      photo.clear();
+      setIdea("");
+    }
+  }
+
+  const closePrevious = useCallback((returnFocus: boolean) => {
+    setPanel((open) => (open === "previous" ? null : open));
+    if (returnFocus) previousButtonRef.current?.focus();
+  }, []);
+
+  /** Stands an earlier picture, or the cabin, in the globe and forgets how the last drawing went. */
+  async function placePrevious(src: string, by: Drawn | null) {
+    await place(src, by);
+    cancel();
+  }
+
   useEffect(() => {
     const handle = createSnowGlobe(canvasRef.current!, () => setReady(true));
     handleRef.current = handle;
-    handle.setObject(SCENE);
+    handle.setObject(SCENE).catch((error) => console.error("The cabin didn't load", error));
 
     const onKey = (event: KeyboardEvent) => {
-      if (event.repeat || (event.target as HTMLElement).closest("button")) return;
+      if (ignoresShortcuts(event)) return;
       if (event.code === "Space") {
         event.preventDefault();
         handle.shake();
@@ -48,7 +103,7 @@ export function SnowGlobe() {
   const toggleMusic = music.toggle;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.repeat || (event.target as HTMLElement).closest("button")) return;
+      if (ignoresShortcuts(event)) return;
       if (event.code === "KeyC") toggleCamera();
       else if (event.code === "KeyM") toggleMusic();
     };
@@ -82,8 +137,19 @@ export function SnowGlobe() {
               ? "Starting the camera…"
               : camera.state === "error"
                 ? "Camera unavailable"
-                : "Drag to look around"}
+                : panel !== "make" && busy
+                  ? "Drawing your picture…"
+                  : panel !== "make" && drawing.status === "failed"
+                    ? "Your picture didn’t work out"
+                    : drawing.status === "done"
+                      ? drawing.saved
+                        ? "Here’s your snow globe"
+                        : "Here’s your snow globe, but it couldn’t be saved"
+                      : "Drag to look around"}
         </p>
+        {standing && (
+          <p className="mt-1.5 text-xs text-[#c0d9ea] sm:text-sm">Drawn by {MODELS[standing.model].name}</p>
+        )}
       </header>
 
       <CameraPreview
@@ -93,11 +159,33 @@ export function SnowGlobe() {
       />
 
       <div
-        className={`pointer-events-none absolute inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] flex justify-center px-3 transition-all duration-500 motion-reduce:transition-none sm:bottom-9 [@media(max-height:760px)]:bottom-[max(0.75rem,env(safe-area-inset-bottom))] ${
+        className={`pointer-events-none absolute inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col items-center justify-center gap-2 px-3 md:flex-row transition-all duration-500 motion-reduce:transition-none sm:bottom-9 [@media(max-height:760px)]:bottom-[max(0.75rem,env(safe-area-inset-bottom))] ${
           ready ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0"
         }`}
       >
-        <div className="pointer-events-auto relative flex max-w-full items-center gap-1 rounded-md border border-[#5b7d9c] bg-[#0c2038] p-1.5 shadow-[0_3px_0_#050f1e,0_12px_30px_#030d1c,inset_0_0_0_2px_#182f47]">
+        <div className={`${toolbar} md:order-last`}>
+          <ControlButton
+            ref={makeButtonRef}
+            label="Make your own"
+            expanded={panel === "make"}
+            controls="make-your-own"
+            onClick={() => (panel === "make" ? closePanel() : setPanel("make"))}
+          >
+            <path d="M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19 4 20Z" />
+            <path d="M14 6.5l3.5 3.5" />
+          </ControlButton>
+          <ControlButton
+            ref={previousButtonRef}
+            label="Previous"
+            expanded={panel === "previous"}
+            controls="previous-drawings"
+            onClick={() => (panel === "previous" ? closePrevious(true) : setPanel("previous"))}
+          >
+            <path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5L4.5 8.7" />
+            <path d="M4.5 4.5v4.2h4.2M12 8v4.2l2.8 1.8" />
+          </ControlButton>
+        </div>
+        <div className={toolbar}>
           <ControlButton
             label="Shake"
             hint="Space"
@@ -107,7 +195,7 @@ export function SnowGlobe() {
             <path d="M12 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Z" />
             <path d="M7.5 19.5h9M3 8.5c-.8 1.6-.8 3.4 0 5M21 8.5c.8 1.6.8 3.4 0 5" />
           </ControlButton>
-          <span className="h-5 w-px shrink-0 bg-[#60809a]/35" />
+          <span className="hidden h-5 w-px shrink-0 bg-[#60809a]/35 sm:block" />
           <ControlButton
             label="Blow"
             hint="B"
@@ -124,7 +212,7 @@ export function SnowGlobe() {
             <path d="M3.5 8.5A1.5 1.5 0 0 1 5 7h2.2l1.3-2h7l1.3 2H19a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5Z" />
             <circle cx="12" cy="12.75" r="3.25" />
           </ControlButton>
-          <span className="h-5 w-px shrink-0 bg-[#60809a]/35" />
+          <span className="hidden h-5 w-px shrink-0 bg-[#60809a]/35 sm:block" />
           <ControlButton label="Music" hint="M" pressed={music.on} onClick={music.toggle}>
             <path d="M9 17.5V6l10-2v11.5" />
             <circle cx="6.5" cy="17.5" r="2.5" />
@@ -133,9 +221,37 @@ export function SnowGlobe() {
           </ControlButton>
         </div>
       </div>
+
+      {panel === "make" && (
+        <MakeYourOwnPanel
+          idea={idea}
+          onIdeaChange={setIdea}
+          photo={photo.photo}
+          photoFailure={photo.failure}
+          onPhotoChoose={photo.choose}
+          onPhotoRemove={photo.clear}
+          drawing={drawing}
+          onDraw={() => void drawSubject()}
+          onCancel={cancel}
+          onClose={closePanel}
+        />
+      )}
+      {panel === "previous" && (
+        <PreviousDrawingsPanel
+          buttonRef={previousButtonRef}
+          standing={standing}
+          busy={busy}
+          onPlace={placePrevious}
+          onPlaceCabin={() => placePrevious(SCENE, null)}
+          onClose={closePrevious}
+        />
+      )}
     </div>
   );
 }
+
+const toolbar =
+  "pointer-events-auto relative flex max-w-full items-center gap-1 rounded-md border border-[#5b7d9c] bg-[#0c2038] p-1.5 shadow-[0_3px_0_#050f1e,0_12px_30px_#030d1c,inset_0_0_0_2px_#182f47]";
 
 /**
  * Camera-driven blowing: turns the camera on and off and feeds detected blows
@@ -220,29 +336,39 @@ function CameraPreview({
 }
 
 function ControlButton({
+  ref,
   label,
   hint,
   onClick,
   primary = false,
   pressed,
+  expanded,
+  controls,
   children,
 }: {
+  ref?: React.Ref<HTMLButtonElement>;
   label: string;
-  hint: string;
+  hint?: string;
   onClick: () => void;
   primary?: boolean;
   pressed?: boolean;
+  /** Set on a button that opens a panel, with the panel's id as controls. */
+  expanded?: boolean;
+  controls?: string;
   children: React.ReactNode;
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       onClick={onClick}
       aria-pressed={pressed}
-      className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded px-2.5 text-sm font-bold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#ffc061] focus-visible:ring-offset-2 focus-visible:ring-offset-[#07182e] sm:gap-2.5 sm:px-4 ${
+      aria-expanded={expanded}
+      aria-controls={expanded ? controls : undefined}
+      className={`flex min-h-11 shrink-0 items-center gap-1 rounded px-2 text-sm font-bold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#ffc061] focus-visible:ring-offset-2 focus-visible:ring-offset-[#07182e] sm:gap-2.5 sm:px-4 ${
         primary
           ? "bg-[#ffc061] text-[#07182e] hover:bg-[#ffd48f]"
-          : pressed
+          : pressed || expanded
             ? "bg-[#1b3c5d] text-[#ffc061] hover:bg-[#244a70]"
             : "hover:bg-[#1b3c5d]"
       }`}
@@ -258,9 +384,11 @@ function ControlButton({
         {children}
       </svg>
       {label}
-      <kbd className="hidden rounded-sm border border-current px-1.5 py-px globe-shortcut text-[0.68rem] opacity-65 sm:inline">
-        {hint}
-      </kbd>
+      {hint && (
+        <kbd className="hidden rounded-sm border border-current px-1.5 py-px globe-shortcut text-[0.68rem] opacity-65 sm:inline">
+          {hint}
+        </kbd>
+      )}
     </button>
   );
 }

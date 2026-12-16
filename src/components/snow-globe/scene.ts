@@ -15,8 +15,13 @@ const FLOOR_Y = 0.962;
 const BASE_FOV = 32;
 
 export type SnowGlobeHandle = {
-  /** Stands an image inside the globe, or empties it when given null. */
-  setObject: (src: string | null) => void;
+  /**
+   * Stands an image inside the globe, or empties it when given null. Settles
+   * once the image is in place, and rejects if it can't be loaded.
+   */
+  setObject: (src: string | null) => Promise<void>;
+  /** Keeps snow falling, rather than settling, until turned off. */
+  setSnowing: (snowing: boolean) => void;
   shake: () => void;
   blow: () => void;
   dispose: () => void;
@@ -119,31 +124,30 @@ export function createSnowGlobe(
     art.setWindowLight(false);
   }
 
-  function setObject(src: string | null) {
+  async function setObject(src: string | null) {
     const request = ++objectRequest;
     if (!src) return clearObject();
-    textureLoader.load(src, (texture) => {
-      // Ignore images that finish loading after another choice was made.
-      if (disposed || request !== objectRequest) return texture.dispose();
-      clearObject();
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      const aspect = texture.image.width / texture.image.height;
-      const height = Math.min(MAX_HEIGHT, MAX_WIDTH / aspect);
-      const mesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(height * aspect, height),
-        new THREE.MeshBasicMaterial({
-          map: texture,
-          alphaTest: 0.5,
-          side: THREE.DoubleSide,
-          toneMapped: false,
-        }),
-      );
-      mesh.position.set(0, FLOOR_Y + height / 2 - 0.012, 0);
-      mesh.castShadow = true;
-      contents.add(mesh);
-      art.setWindowLight(src === "/scene/cabin.png");
-    });
+    const texture = await textureLoader.loadAsync(src);
+    // Ignore images that finish loading after another choice was made.
+    if (disposed || request !== objectRequest) return texture.dispose();
+    clearObject();
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    const aspect = texture.image.width / texture.image.height;
+    const height = Math.min(MAX_HEIGHT, MAX_WIDTH / aspect);
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(height * aspect, height),
+      new THREE.MeshBasicMaterial({
+        map: texture,
+        alphaTest: 0.5,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      }),
+    );
+    mesh.position.set(0, FLOOR_Y + height / 2 - 0.012, 0);
+    mesh.castShadow = true;
+    contents.add(mesh);
+    art.setWindowLight(src === "/scene/cabin.png");
   }
 
   // --- Sizing ----------------------------------------------------------------
@@ -221,6 +225,9 @@ export function createSnowGlobe(
 
   return {
     setObject,
+    setSnowing(snowing) {
+      snow.snowing = snowing;
+    },
     shake,
     blow,
     dispose() {

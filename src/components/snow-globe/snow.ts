@@ -18,9 +18,13 @@ export type SnowBounds = {
 const COUNT = 1500;
 const DRAG = 3.2;
 const SINK_SPEED = 0.115;
+/** While it keeps snowing, the share of settled flakes that fall again each second. */
+const REFALL_RATE = 0.14;
 
 export class Snow {
   readonly points: THREE.Points;
+  /** Keeps fresh snow falling from the top instead of letting it all settle. */
+  snowing = false;
 
   private readonly pos: Float32Array;
   private readonly vel = new Float32Array(COUNT * 3);
@@ -173,7 +177,10 @@ export class Snow {
       if (settled[i]) {
         // Heavier flakes need a stronger current to come loose.
         const speed = Math.sqrt(ux * ux + uy * uy + uz * uz);
-        if (speed < 0.3 + s * 0.9) continue;
+        if (speed < 0.3 + s * 0.9) {
+          if (this.snowing && Math.random() < REFALL_RATE * dt) this.dropFromTop(i);
+          continue;
+        }
         settled[i] = 0;
         vel[ix] = ux * 0.4;
         vel[ix + 1] = speed * (0.3 + s * 0.5);
@@ -223,6 +230,18 @@ export class Snow {
       pos[ix + 2] = nz + centre.z;
     }
     this.geometry.attributes.position.needsUpdate = true;
+  }
+
+  /** Starts a settled flake again, just under the top of the glass. */
+  private dropFromTop(i: number) {
+    const { centre, radius } = this.bounds;
+    const angle = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(Math.random()) * radius * 0.85;
+    const top = Math.sqrt(radius * radius - r * r) * (0.85 + Math.random() * 0.13);
+    this.pos[i * 3] = centre.x + Math.cos(angle) * r;
+    this.pos[i * 3 + 1] = centre.y + top;
+    this.pos[i * 3 + 2] = centre.z + Math.sin(angle) * r;
+    this.settled[i] = 0;
   }
 
   dispose() {
