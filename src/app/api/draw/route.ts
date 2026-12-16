@@ -1,14 +1,17 @@
 import { RetryError } from "ai";
 import { drawObject } from "@/lib/draw-object";
+import { releaseDrawing, reserveDrawing, type Reservation } from "@/lib/drawing-limit";
 import { saveDrawing } from "@/lib/drawing-store";
 import {
   MAX_IDEA_LENGTH,
   MAX_PHOTO_BYTES,
   MODELS,
   PHOTO_TYPE,
+  VISITOR_DAILY_LIMIT,
   type ModelKey,
 } from "@/lib/drawing-config";
 import { DRAWING_ID_HEADER } from "@/lib/saved-drawing";
+import { ensureVisitor } from "@/lib/visitor";
 
 export const maxDuration = 300;
 const TIME_LIMIT_MS = 280_000;
@@ -37,6 +40,17 @@ export async function POST(request: Request) {
     if (photo.size > MAX_PHOTO_BYTES) return failure(413, "That photo is too large.");
   }
 
+  const visitor = await ensureVisitor();
+  let reservation: Reservation;
+  try {
+    reservation = await reserveDrawing(visitor);
+  } catch (error) {
+    // Without the count, nothing would stop the AI credit being spent.
+    console.error("Checking the drawing limit failed", error);
+    return failure(503, "Drawing is unavailable right now. Try again shortly.");
+  }
+  if (!reservation.ok) return limitReached(reservation);
+
   try {
     const picture = await drawObject(
       model,
@@ -44,7 +58,7 @@ export async function POST(request: Request) {
       AbortSignal.any([request.signal, AbortSignal.timeout(TIME_LIMIT_MS)]),
     );
     // A picture that couldn't be kept is still worth showing.
-    const id = await saveDrawing(idea, model, picture).catch((error) => {
+    const id = await saveDrawing(visitor, idea, model, picture).catch((error) => {
       console.error("Saving the drawing failed", error);
       return null;
     });
@@ -59,6 +73,11 @@ export async function POST(request: Request) {
   } catch (error) {
     if (request.signal.aborted) return new Response(null, { status: 499 });
     console.error("Drawing failed", error);
+    if (wasTurnedDown(error)) {
+      await releaseDrawing(reservation.id).catch((cause) =>
+        console.error("Giving a drawing back failed", cause),
+      );
+    }
     return explain(error, MODELS[model].name);
   }
 }
@@ -71,11 +90,31 @@ function failure(status: number, error: string) {
   return Response.json({ error }, { status });
 }
 
+function limitReached({ reached, hours }: Extract<Reservation, { ok: false }>) {
+  const wait = hours === 1 ? "within an hour" : `in about ${hours} hours`;
+  return failure(
+    429,
+    reached === "visitor"
+      ? `You’ve reached the limit of ${VISITOR_DAILY_LIMIT} pictures a day. You can draw again ${wait}.`
+      : `The snow globe has reached its limit for today. You can draw again ${wait}.`,
+  );
+}
+
+function statusOf(error: unknown) {
+  const cause = RetryError.isInstance(error) ? error.lastError : error;
+  return cause && typeof cause === "object" && "statusCode" in cause ? cause.statusCode : undefined;
+}
+
+/** True when the drawing was refused before it began. Timeouts may still be billed, so they count. */
+function wasTurnedDown(error: unknown) {
+  const status = statusOf(error);
+  return typeof status === "number" && status !== 408 && (status < 500 || status === 503);
+}
+
 /** Turns a failed drawing into a reason a person can act on. */
 function explain(error: unknown, modelName: string) {
   const cause = RetryError.isInstance(error) ? error.lastError : error;
-  const status =
-    cause && typeof cause === "object" && "statusCode" in cause ? cause.statusCode : undefined;
+  const status = statusOf(error);
   const detail = cause instanceof Error ? cause.message : "";
 
   if (cause instanceof Error && cause.name === "TimeoutError") {

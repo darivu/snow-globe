@@ -1,5 +1,5 @@
-import { neon } from "@neondatabase/serverless";
 import { del, put } from "@vercel/blob";
+import { database } from "./database";
 import type { ModelKey } from "./drawing-config";
 import type { SavedDrawing } from "./saved-drawing";
 
@@ -13,14 +13,9 @@ const EXTENSIONS: Record<string, string> = {
   "image/svg+xml": "svg",
 };
 
-function database() {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is missing. Connect Neon to the project.");
-  return neon(url);
-}
-
-/** Keeps a picture in Blob and its details in Neon, and returns its id. Server only. */
+/** Keeps a visitor's picture in Blob and its details in Neon, and returns its id. Server only. */
 export async function saveDrawing(
+  visitor: string,
   idea: string,
   model: ModelKey,
   picture: { data: Uint8Array<ArrayBuffer>; mediaType: string },
@@ -34,8 +29,8 @@ export async function saveDrawing(
   });
   try {
     await sql`
-      insert into drawings (id, idea, model, image_url, media_type)
-      values (${id}, ${idea}, ${model}, ${url}, ${picture.mediaType})`;
+      insert into drawings (id, visitor_id, idea, model, image_url, media_type)
+      values (${id}, ${visitor}, ${idea}, ${model}, ${url}, ${picture.mediaType})`;
   } catch (error) {
     // Without its row the picture could never be found again.
     await del(url).catch((cause) => console.error("Couldn't remove an unlisted picture", cause));
@@ -44,12 +39,13 @@ export async function saveDrawing(
   return id;
 }
 
-/** The latest pictures, newest first. Server only. */
-export async function listDrawings() {
+/** One visitor's latest pictures, newest first. Server only. */
+export async function listDrawings(visitor: string) {
   const rows = await database()`
     select id, idea, model, image_url as "imageUrl", media_type as "mediaType",
            created_at as "createdAt"
     from drawings
+    where visitor_id = ${visitor}
     order by created_at desc
     limit ${LIST_LIMIT}`;
   return rows as (Omit<SavedDrawing, "createdAt"> & { createdAt: Date })[];
