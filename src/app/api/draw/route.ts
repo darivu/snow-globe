@@ -10,7 +10,7 @@ import {
   PHOTO_TYPE,
   type ModelKey,
 } from "@/lib/drawing-config";
-import { DRAWING_ID_HEADER } from "@/lib/saved-drawing";
+import { DRAWING_ID_HEADER, SHARE_ID_HEADER } from "@/lib/saved-drawing";
 import { releaseUse, reserveUse, type Reservation } from "@/lib/usage-limit";
 import { ensureVisitor } from "@/lib/visitor";
 
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
       AbortSignal.any([request.signal, AbortSignal.timeout(TIME_LIMIT_MS)]),
     );
     // A picture that couldn't be kept is still worth showing.
-    const id = await saveDrawing(visitor, idea, model, picture).catch((error) => {
+    const saved = await saveDrawing(visitor, idea, model, picture).catch((error) => {
       console.error("Saving the drawing failed", error);
       return null;
     });
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
       headers: {
         "Content-Type": picture.mediaType,
         "Cache-Control": "no-store",
-        ...(id && { [DRAWING_ID_HEADER]: id }),
+        ...(saved && { [DRAWING_ID_HEADER]: saved.id, [SHARE_ID_HEADER]: saved.shareId }),
         "X-Content-Type-Options": "nosniff",
       },
     });

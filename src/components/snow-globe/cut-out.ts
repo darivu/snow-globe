@@ -40,6 +40,13 @@ export async function makeCutOut(picture: Blob): Promise<Blob> {
   );
 }
 
+/** Fetches a saved picture and turns it into a cut-out. */
+export async function fetchCutOut(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error("That picture couldn’t be loaded.");
+  return makeCutOut(await response.blob());
+}
+
 /** Finds the solid part of the picture, and how much of the outer edge is solid. */
 function measure({ data, width, height }: ImageData) {
   const rows = new Uint32Array(height);

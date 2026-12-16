@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { MODELS } from "@/lib/drawing-config";
 import type { SavedDrawing } from "@/lib/saved-drawing";
-import { makeCutOut } from "./cut-out";
+import { fetchCutOut } from "./cut-out";
 import type { Drawn } from "./use-drawing";
 
 const row =
@@ -24,12 +24,6 @@ async function fetchDrawings(signal: AbortSignal): Promise<SavedDrawing[]> {
     throw new Error(body?.error ?? "Your previous pictures couldn’t be loaded.");
   }
   return body;
-}
-
-async function fetchCutOut(url: string, signal: AbortSignal) {
-  const response = await fetch(url, { signal });
-  if (!response.ok) throw new Error("That picture couldn’t be loaded.");
-  return makeCutOut(await response.blob());
 }
 
 /** The menu of pictures drawn before. Choosing one stands it in the globe again. */

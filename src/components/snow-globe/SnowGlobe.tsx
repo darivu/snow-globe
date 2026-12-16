@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IMAGE_MODEL, MODELS } from "@/lib/drawing-config";
+import type { SharedDrawing } from "@/lib/saved-drawing";
 import { startBlowDetector } from "./blow-detector";
+import { fetchCutOut } from "./cut-out";
 import { MakeYourOwnPanel } from "./MakeYourOwnPanel";
 import { useMusic } from "./music";
 import { usePhoto } from "./photo";
 import { PreviousDrawingsPanel } from "./PreviousDrawingsPanel";
 import { createSnowGlobe, type SnowGlobeHandle } from "./scene";
+import { useShareLink } from "./share-link";
 import { useDrawing, type Drawn } from "./use-drawing";
 
 /** What stands inside the globe until you make your own. */
@@ -23,9 +26,10 @@ function ignoresShortcuts(event: KeyboardEvent) {
 /**
  * The snow globe on the desk under the winter window, with a cabin inside.
  * Shake it, blow on it (with the button or into the camera), listen, and have
- * something of your own drawn to stand in the cabin's place.
+ * something of your own drawn to stand in the cabin's place. Opened from a
+ * link, it starts with the shared picture instead.
  */
-export function SnowGlobe() {
+export function SnowGlobe({ shared }: { shared?: SharedDrawing }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const handleRef = useRef<SnowGlobeHandle | null>(null);
   const [ready, setReady] = useState(false);
@@ -43,7 +47,12 @@ export function SnowGlobe() {
     await handleRef.current?.setObject(src);
     setStanding(by);
     setPanel(null);
+    // The address follows the globe, so refreshing brings the same one back.
+    window.history.replaceState(null, "", by?.shareId ? `/g/${by.shareId}` : "/");
   }, []);
+  const share = useShareLink();
+  const [sharedFailed, setSharedFailed] = useState(false);
+  const sharedControllerRef = useRef<AbortController | null>(null);
   const { drawing, draw, cancel } = useDrawing(place);
   const busy = drawing.status === "drawing" || drawing.status === "placing";
 
@@ -72,6 +81,7 @@ export function SnowGlobe() {
 
   /** Stands an earlier picture, or the cabin, in the globe and forgets how the last drawing went. */
   async function placePrevious(src: string, by: Drawn | null) {
+    sharedControllerRef.current?.abort();
     await place(src, by);
     cancel();
   }
@@ -79,7 +89,28 @@ export function SnowGlobe() {
   useEffect(() => {
     const handle = createSnowGlobe(canvasRef.current!, () => setReady(true));
     handleRef.current = handle;
-    handle.setObject(SCENE).catch((error) => console.error("The cabin didn't load", error));
+    const placeCabin = () =>
+      handle.setObject(SCENE).catch((error) => console.error("The cabin didn't load", error));
+
+    const controller = new AbortController();
+    sharedControllerRef.current = controller;
+    async function placeShared({ imageUrl, ...by }: SharedDrawing) {
+      let src: string | undefined;
+      try {
+        src = URL.createObjectURL(await fetchCutOut(imageUrl, controller.signal));
+        controller.signal.throwIfAborted();
+        await place(src, by);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.warn("The shared picture didn't load", error);
+        setSharedFailed(true);
+        void placeCabin();
+      } finally {
+        if (src) URL.revokeObjectURL(src);
+      }
+    }
+    if (shared) void placeShared(shared);
+    else void placeCabin();
 
     const onKey = (event: KeyboardEvent) => {
       if (ignoresShortcuts(event)) return;
@@ -94,10 +125,11 @@ export function SnowGlobe() {
 
     return () => {
       window.removeEventListener("keydown", onKey);
+      controller.abort();
       handleRef.current = null;
       handle.dispose();
     };
-  }, []);
+  }, [shared, place]);
 
   const toggleCamera = camera.toggle;
   const toggleMusic = music.toggle;
@@ -131,25 +163,27 @@ export function SnowGlobe() {
           aria-live="polite"
           className="mt-3 text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-[#c0d9ea] sm:text-xs"
         >
-          {camera.state === "on"
-            ? "Blow at the camera"
-            : camera.state === "starting"
-              ? "Starting the camera…"
-              : camera.state === "error"
-                ? "Camera unavailable"
-                : panel !== "make" && busy
-                  ? "Drawing your picture…"
-                  : panel !== "make" && drawing.status === "failed"
-                    ? "Your picture didn’t work out"
-                    : drawing.status === "done"
-                      ? drawing.saved
-                        ? "Here’s your snow globe"
-                        : "Here’s your snow globe, but it couldn’t be saved"
-                      : "Drag to look around"}
+          {share.copied
+            ? "Link copied"
+            : camera.state === "on"
+              ? "Blow at the camera"
+              : camera.state === "starting"
+                ? "Starting the camera…"
+                : camera.state === "error"
+                  ? "Camera unavailable"
+                  : panel !== "make" && busy
+                    ? "Drawing your picture…"
+                    : panel !== "make" && drawing.status === "failed"
+                      ? "Your picture didn’t work out"
+                      : drawing.status === "done"
+                        ? drawing.saved
+                          ? "Here’s your snow globe"
+                          : "Here’s your snow globe, but it couldn’t be saved"
+                        : sharedFailed && !standing
+                          ? "That snow globe couldn’t be loaded. Try refreshing."
+                          : "Drag to look around"}
         </p>
-        {standing && (
-          <p className="mt-1.5 text-xs text-[#c0d9ea] sm:text-sm">Drawn by {MODELS[standing.model].name}</p>
-        )}
+        {standing && <Caption key={standing.id} {...standing} />}
       </header>
 
       <CameraPreview
@@ -184,6 +218,12 @@ export function SnowGlobe() {
             <path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5L4.5 8.7" />
             <path d="M4.5 4.5v4.2h4.2M12 8v4.2l2.8 1.8" />
           </ControlButton>
+          {standing?.shareId && (
+            <ControlButton label="Share" onClick={() => void share.share(standing.shareId!)}>
+              <path d="M12 15V4M8 7.5 12 3.5l4 4" />
+              <path d="M8 11H5.5v9h13v-9H16" />
+            </ControlButton>
+          )}
         </div>
         <div className={toolbar}>
           <ControlButton
@@ -247,6 +287,43 @@ export function SnowGlobe() {
           onClose={closePrevious}
         />
       )}
+    </div>
+  );
+}
+
+/** Longer ideas may not fit the two lines they get, so they can be opened. */
+const SHORT_IDEA = 70;
+
+/** What the globe's maker wrote, if anything, and who drew it. */
+function Caption({ idea, model }: Drawn) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mx-auto mt-1.5 max-w-md px-6 text-shadow-[0_1px_6px_#07182e]">
+      {idea && (
+        <p
+          tabIndex={open ? 0 : undefined}
+          className={`text-sm wrap-anywhere text-balance sm:text-base ${
+            open
+              ? "pointer-events-auto max-h-40 overflow-y-auto rounded-md bg-[#0c2038] px-3 py-2"
+              : "line-clamp-2"
+          }`}
+        >
+          “{idea}”
+        </p>
+      )}
+      <p className="mt-1 text-xs text-[#c0d9ea]">
+        Drawn by {MODELS[model].name}
+        {idea.length > SHORT_IDEA && (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className="pointer-events-auto -my-2 ml-1 rounded px-2 py-2 font-bold text-[#ffc061] outline-none focus-visible:ring-2 focus-visible:ring-[#ffc061]"
+          >
+            {open ? "Show less" : "Show all"}
+          </button>
+        )}
+      </p>
     </div>
   );
 }
@@ -386,7 +463,7 @@ function ControlButton({
       </svg>
       {label}
       {hint && (
-        <kbd className="hidden rounded-sm border border-current px-1.5 py-px globe-shortcut text-[0.68rem] opacity-65 sm:inline">
+        <kbd className="hidden rounded-sm border border-current px-1.5 py-px globe-shortcut text-[0.68rem] opacity-65 lg:inline">
           {hint}
         </kbd>
       )}
